@@ -25,6 +25,29 @@ export class AudioEngine {
     return Math.min(this.ctx.currentTime - this.startedAt, this.buffer.duration);
   }
 
+  /** Reduces the buffer to `count` normalized (0..1) peak amplitudes across all channels. */
+  getPeaks(count: number): Float32Array {
+    const peaks = new Float32Array(count);
+    const buffer = this.buffer;
+    if (!buffer) return peaks;
+    const samplesPerPeak = Math.max(1, Math.floor(buffer.length / count));
+    for (let c = 0; c < buffer.numberOfChannels; c++) {
+      const data = buffer.getChannelData(c);
+      for (let i = 0; i < count; i++) {
+        const end = Math.min(data.length, (i + 1) * samplesPerPeak);
+        let max = peaks[i];
+        for (let j = i * samplesPerPeak; j < end; j++) {
+          const v = Math.abs(data[j]);
+          if (v > max) max = v;
+        }
+        peaks[i] = max;
+      }
+    }
+    const overall = peaks.reduce((a, b) => Math.max(a, b), 0);
+    if (overall > 0) for (let i = 0; i < count; i++) peaks[i] /= overall;
+    return peaks;
+  }
+
   async load(file: File): Promise<void> {
     const ctx = this.getContext();
     const decoded = await ctx.decodeAudioData(await file.arrayBuffer());

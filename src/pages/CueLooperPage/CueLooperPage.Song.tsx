@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import {
   IconLoader2,
   IconMusic,
@@ -7,6 +8,10 @@ import {
   IconRepeat,
   IconUpload,
 } from '@tabler/icons-react';
+import { useAudioPlayer } from '../../hooks/useAudioPlayer';
+import { useMediaSession } from '../../hooks/useMediaSession';
+import { useSpaceToggle } from '../../hooks/useSpaceToggle';
+import { Waveform } from '../../components/Waveform';
 import { formatTime } from '../../utils/time';
 import type { CueMarkerView } from './CueLooperPage.Markers';
 
@@ -14,33 +19,38 @@ type CueLooperPageSongProps = {
   songTitle?: string;
   markers: CueMarkerView[];
   activeMarker?: CueMarkerView;
-  isPlaying: boolean;
-  positionSec: number;
-  durationSec: number;
-  isLoading: boolean;
-  error?: string;
-  onLoadSong: (file: File) => void;
-  onTogglePlay: () => void;
-  onSeek: (sec: number) => void;
+  onSongLoaded: (title: string) => void;
   onAddMarker: (positionSec: number) => void;
 };
 
 export function CueLooperPageSong(props: CueLooperPageSongProps) {
+  const { songTitle, markers, activeMarker, onSongLoaded, onAddMarker } = props;
+  const player = useAudioPlayer();
   const {
-    songTitle,
-    markers,
-    activeMarker,
     isPlaying,
     positionSec,
     durationSec,
+    peaks,
     isLoading,
     error,
-    onLoadSong,
-    onTogglePlay,
-    onSeek,
-    onAddMarker,
-  } = props;
+    togglePlay: onTogglePlay,
+    seek: onSeek,
+  } = player;
   const hasSong = songTitle !== undefined;
+
+  useSpaceToggle(onTogglePlay, hasSong);
+  useMediaSession({
+    enabled: hasSong,
+    title: songTitle,
+    isPlaying,
+    onPlay: onTogglePlay,
+    onPause: onTogglePlay,
+  });
+
+  const onLoadSong = async (file: File) => {
+    if (await player.load(file)) onSongLoaded(file.name);
+  };
+  const markerTimes = useMemo(() => markers.map((m) => m.startSec), [markers]);
 
   return (
     <section className="rounded-xl border border-slate-800 bg-slate-900 p-5">
@@ -90,16 +100,17 @@ export function CueLooperPageSong(props: CueLooperPageSongProps) {
               {isPlaying ? <IconPlayerPause /> : <IconPlayerPlay />}
             </button>
             <div className="flex-1">
-              <input
-                type="range"
-                aria-label="Seek"
-                min={0}
-                max={durationSec}
-                step={0.01}
-                value={positionSec}
-                onChange={(e) => onSeek(Number(e.target.value))}
-                className="h-2 w-full cursor-pointer accent-brand-blue"
-              />
+              {peaks && (
+                <div className="h-50">
+                  <Waveform
+                    peaks={peaks}
+                    positionSec={positionSec}
+                    durationSec={durationSec}
+                    markerTimes={markerTimes}
+                    onSeek={onSeek}
+                  />
+                </div>
+              )}
               <div className="mt-2 flex justify-between font-mono text-xs text-slate-400">
                 <span>{formatTime(positionSec)}</span>
                 <span>{formatTime(durationSec)}</span>

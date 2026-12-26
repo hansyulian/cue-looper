@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AudioEngine } from '../audio/AudioEngine';
 
+const PEAK_COUNT = 2000;
+
 export function useAudioPlayer() {
   const engineRef = useRef<AudioEngine>(null);
   const rafRef = useRef(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [positionSec, setPositionSec] = useState(0);
   const [durationSec, setDurationSec] = useState(0);
+  const [peaks, setPeaks] = useState<Float32Array>();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -48,6 +51,7 @@ export function useAudioPlayer() {
       try {
         await engine.load(file);
         setDurationSec(engine.duration);
+        setPeaks(engine.getPeaks(PEAK_COUNT));
         setPositionSec(0);
         setIsPlaying(false);
         return true;
@@ -86,6 +90,7 @@ export function useAudioPlayer() {
     isPlaying,
     positionSec,
     durationSec,
+    peaks,
     isLoading,
     error,
     load,
