@@ -13,18 +13,16 @@ import {
 } from '@tabler/icons-react';
 import { useAudioPlayer } from '../../hooks/useAudioPlayer';
 import { useMediaSession } from '../../hooks/useMediaSession';
-import { DEFAULT_METRONOME_VOLUME } from '../../audio/Metronome';
 import { useMetronome } from '../../hooks/useMetronome';
 import { useSpaceToggle } from '../../hooks/useSpaceToggle';
 import { MAX_BPM, MIN_BPM } from '../../audio/tempo';
 import { BEATS_PER_BAR } from '../../audio/metronomePlan';
 import { NumberInput } from '../../components/NumberInput';
 import { Waveform } from '../../components/Waveform';
-import { readNumberPreference, writeNumberPreference } from '../../utils/preferences';
+import { loadConfig, updateConfig } from '../../modules/configStorage';
 import { formatTime } from '../../utils/time';
 import type { CueMarker, SongTempo } from '../../types';
 
-const VOLUME_PREFERENCE_KEY = 'cue-looper:metronome-volume';
 const TAP_RESET_MS = 2000;
 const TAP_WINDOW = 6;
 
@@ -99,9 +97,7 @@ export function CueLooperPageSong(props: CueLooperPageSongProps) {
   const [isDetecting, setIsDetecting] = useState(false);
   const [tempoNotice, setTempoNotice] = useState<string>();
   const tapsRef = useRef<number[]>([]);
-  const [volume, setVolume] = useState(() =>
-    readNumberPreference(VOLUME_PREFERENCE_KEY, DEFAULT_METRONOME_VOLUME),
-  );
+  const [volume, setVolume] = useState(() => loadConfig().metronomeVolume);
   useMetronome(getEngine, tempo, metronomeOn, volume);
   const beatGrid = useMemo(
     () => (tempo ? { bpm: tempo.bpm, offsetSec: tempo.offsetSec } : undefined),
@@ -263,7 +259,7 @@ export function CueLooperPageSong(props: CueLooperPageSongProps) {
               onChange={(e) => {
                 const next = Number(e.target.value);
                 setVolume(next);
-                writeNumberPreference(VOLUME_PREFERENCE_KEY, next);
+                updateConfig({ metronomeVolume: next });
               }}
               aria-label="Metronome volume"
               title={`Metronome volume ${Math.round(volume * 100)}%`}
