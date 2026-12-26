@@ -1,0 +1,29 @@
+{
+  "format_on_save": "on",
+  "formatter": "prettier",
+  "tab_size": 2,
+  "remove_trailing_whitespace_on_save": true,
+  "ensure_final_newline_on_save": true,
+  "code_actions_on_format": {
+    "source.fixAll.eslint": true
+  },
+  "languages": {
+    "TypeScript": {
+      "formatter": "prettier",
+      "language_servers": ["vtsls", "eslint", "tailwindcss-language-server", "..."]
+    },
+    "TSX": {
+      "formatter": "prettier",
+      "language_servers": ["vtsls", "eslint", "tailwindcss-language-server", "..."]
+    },
+    "CSS": { "formatter": "prettier" },
+    "JSON": { "formatter": "prettier" },
+    "Markdown": { "formatter": "prettier" }
+  },
+  "lsp": {
+    "eslint": {
+      "settings": { "experimental": { "useFlatConfig": true } }
+    }
+  },
+  "file_scan_exclusions": ["**/.git", "**/node_modules", "**/dist", "**/bun.lock"]
+}
