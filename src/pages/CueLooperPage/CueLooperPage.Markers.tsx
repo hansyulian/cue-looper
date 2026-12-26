@@ -1,0 +1,135 @@
+import { IconKeyboard, IconRepeat, IconTrash, IconX } from '@tabler/icons-react';
+import { TimeInput } from '../../components/TimeInput';
+
+export type CueMarkerView = {
+  id: string;
+  label: string;
+  startSec: number;
+  endSec?: number;
+  keyBinding?: string;
+  midiBinding?: string;
+};
+
+function keyLabel(code?: string): string | undefined {
+  return code?.replace(/^Key/, '').replace(/^Digit/, '');
+}
+
+type CueLooperPageMarkersProps = {
+  markers: CueMarkerView[];
+  activeMarker?: CueMarkerView;
+  onChangeMarkers: (markers: CueMarkerView[]) => void;
+  onSetActiveMarker: (marker: CueMarkerView) => void;
+};
+
+export function CueLooperPageMarkers(props: CueLooperPageMarkersProps) {
+  const { markers, activeMarker, onChangeMarkers, onSetActiveMarker } = props;
+  const midiSupported =
+    typeof navigator !== 'undefined' && 'requestMIDIAccess' in navigator;
+
+  const updateMarker = (id: string, patch: Partial<CueMarkerView>) =>
+    onChangeMarkers(markers.map((m) => (m.id === id ? { ...m, ...patch } : m)));
+  const removeMarker = (id: string) =>
+    onChangeMarkers(markers.filter((m) => m.id !== id));
+
+  return (
+    <section className="rounded-xl border border-slate-800 bg-slate-900">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 p-4">
+        <h2 className="font-medium">Cue markers</h2>
+      </div>
+
+      {markers.length === 0 ? (
+        <p className="p-8 text-center text-sm text-slate-400">
+          No markers yet. Add one, then set its time and key.
+        </p>
+      ) : (
+        <ul className="divide-y divide-slate-800">
+          {markers.map((m) => {
+            const active = m.id === activeMarker?.id;
+            return (
+              <li
+                key={m.id}
+                className={`flex flex-wrap items-center gap-3 p-4 ${active ? 'bg-slate-800/60' : ''}`}
+              >
+                <button
+                  type="button"
+                  onClick={() => onSetActiveMarker(m)}
+                  aria-label={`Activate ${m.label}`}
+                  aria-pressed={active}
+                  className="rounded-full p-1.5 hover:bg-slate-800"
+                >
+                  <span
+                    className={`block size-2 rounded-full ${active ? 'bg-brand-green' : 'bg-slate-600'}`}
+                  />
+                </button>
+                <input
+                  value={m.label}
+                  onChange={(e) => updateMarker(m.id, { label: e.target.value })}
+                  aria-label="Marker label"
+                  className="min-w-32 flex-1 rounded-md border border-transparent bg-transparent px-2 py-1 hover:border-slate-700 focus:border-slate-600 focus:outline-none"
+                />
+                <span className="inline-flex items-center gap-1">
+                  <TimeInput
+                    value={m.startSec}
+                    label={`${m.label} start time`}
+                    onCommit={(startSec) => updateMarker(m.id, { startSec })}
+                  />
+                  {m.endSec !== undefined ? (
+                    <>
+                      <IconRepeat
+                        size={14}
+                        className="text-brand-green"
+                        aria-label="Loop to"
+                      />
+                      <TimeInput
+                        value={m.endSec}
+                        label={`${m.label} end time`}
+                        onCommit={(endSec) => updateMarker(m.id, { endSec })}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => updateMarker(m.id, { endSec: undefined })}
+                        aria-label={`Remove loop end of ${m.label}`}
+                        className="rounded-md p-1 text-slate-500 hover:bg-slate-800 hover:text-brand-red"
+                      >
+                        <IconX size={14} />
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => updateMarker(m.id, { endSec: m.startSec + 10 })}
+                      className="inline-flex items-center gap-1 rounded-md border border-dashed border-slate-700 px-2 py-1 text-xs text-slate-400 hover:border-brand-green hover:text-brand-green"
+                    >
+                      <IconRepeat size={14} aria-hidden />
+                      Loop end
+                    </button>
+                  )}
+                </span>
+                <button
+                  type="button"
+                  className="inline-flex min-w-28 items-center justify-center gap-1 rounded-md border border-slate-700 px-2 py-1 text-sm hover:bg-slate-800"
+                >
+                  <IconKeyboard size={16} aria-hidden />
+                  {keyLabel(m.keyBinding) ?? m.midiBinding ?? 'Learn'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => removeMarker(m.id)}
+                  aria-label={`Delete ${m.label}`}
+                  className="rounded-md p-1.5 text-slate-400 hover:bg-slate-800 hover:text-brand-red"
+                >
+                  <IconTrash size={18} />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {!midiSupported && (
+        <p className="border-t border-slate-800 p-3 text-xs text-slate-500">
+          MIDI is not supported in this browser. Keyboard cues still work.
+        </p>
+      )}
+    </section>
+  );
+}
