@@ -108,6 +108,19 @@ export class AudioEngine {
     }
   }
 
+  /** Leaves the loop but keeps the playhead and the play/pause state as they are. */
+  clearLoop(): void {
+    if (!this.loop) return;
+    const position = this.position;
+    this.loop = undefined;
+    if (this.playing) {
+      this.stopSource();
+      this.startSource(position);
+    } else {
+      this.offset = position;
+    }
+  }
+
   /** Manual seek; leaves any active loop. */
   seek(sec: number): void {
     if (!this.buffer) return;

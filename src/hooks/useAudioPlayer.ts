@@ -100,6 +100,12 @@ export function useAudioPlayer() {
     [getEngine],
   );
 
+  const clearLoop = useCallback(() => {
+    const engine = getEngine();
+    engine.clearLoop();
+    setLoop(undefined);
+  }, [getEngine]);
+
   return {
     isPlaying,
     positionSec,
@@ -111,6 +117,7 @@ export function useAudioPlayer() {
     togglePlay,
     seek,
     jumpTo,
+    clearLoop,
     loop,
   };
 }

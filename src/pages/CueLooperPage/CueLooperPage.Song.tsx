@@ -18,6 +18,8 @@ import type { CueMarker } from '../../types';
 export type CueLooperPageSongHandle = {
   /** Jumps to the marker and plays; loops when the marker has an end time. */
   playMarker: (marker: CueMarker) => void;
+  /** Stops looping but keeps playing or paused as is. */
+  clearLoop: () => void;
 };
 
 type CueLooperPageSongProps = {
@@ -42,6 +44,7 @@ export function CueLooperPageSong(props: CueLooperPageSongProps) {
     togglePlay: onTogglePlay,
     seek: onSeek,
     jumpTo,
+    clearLoop,
   } = player;
   const hasSong = songTitle !== undefined;
 
@@ -61,8 +64,9 @@ export function CueLooperPageSong(props: CueLooperPageSongProps) {
     ref,
     () => ({
       playMarker: (marker) => void jumpTo(marker.startSec, marker.endSec),
+      clearLoop,
     }),
-    [jumpTo],
+    [jumpTo, clearLoop],
   );
   const markerTimes = useMemo(() => markers.map((m) => m.startSec), [markers]);
 

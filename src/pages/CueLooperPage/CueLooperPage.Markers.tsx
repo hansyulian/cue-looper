@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { IconKeyboard, IconRepeat, IconTrash, IconX } from '@tabler/icons-react';
 import { TimeInput } from '../../components/TimeInput';
+import {
+  midiLabel,
+  sameBinding,
+  useMidiMessages,
+  useMidiStatus,
+  type MidiBinding,
+} from '../../audio/midi';
 import { RESERVED_CODES, keyLabel } from '../../utils/keyboard';
 import type { CueMarker } from '../../types';
 
@@ -13,8 +20,7 @@ type CueLooperPageMarkersProps = {
 
 export function CueLooperPageMarkers(props: CueLooperPageMarkersProps) {
   const { markers, activeMarker, onChangeMarkers, onSetActiveMarker } = props;
-  const midiSupported =
-    typeof navigator !== 'undefined' && 'requestMIDIAccess' in navigator;
+  const midi = useMidiStatus();
 
   const updateMarker = (id: string, patch: Partial<CueMarker>) =>
     onChangeMarkers(markers.map((m) => (m.id === id ? { ...m, ...patch } : m)));
@@ -45,7 +51,18 @@ export function CueLooperPageMarkers(props: CueLooperPageMarkersProps) {
       };
       if (e.code === 'Escape')
         return apply(current.find((m) => m.id === learningId)?.keyBinding);
-      if (e.code === 'Backspace' || e.code === 'Delete') return apply(undefined);
+      if (e.code === 'Backspace' || e.code === 'Delete') {
+        onChangeMarkers(
+          current.map((m) =>
+            m.id === learningId
+              ? { ...m, keyBinding: undefined, midiBinding: undefined }
+              : m,
+          ),
+        );
+        setLearningId(undefined);
+        setLearnError(undefined);
+        return;
+      }
       if (e.repeat) return;
       if (RESERVED_CODES.has(e.code)) {
         setLearnError(
@@ -69,6 +86,33 @@ export function CueLooperPageMarkers(props: CueLooperPageMarkersProps) {
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [learningId, onChangeMarkers]);
+
+  useMidiMessages(
+    (message) => {
+      if (!learningId) return;
+      const current = markersRef.current;
+      const binding: MidiBinding = {
+        type: message.type,
+        number: message.number,
+        channel: message.channel,
+      };
+      const owner = current.find(
+        (m) =>
+          m.id !== learningId && m.midiBinding && sameBinding(m.midiBinding, binding),
+      );
+      if (owner) {
+        setLearnError(`${midiLabel(binding)} is already used by "${owner.label}".`);
+        return;
+      }
+      onChangeMarkers(
+        current.map((m) => (m.id === learningId ? { ...m, midiBinding: binding } : m)),
+      );
+      setLearningId(undefined);
+      setLearnError(undefined);
+    },
+    learningId !== undefined,
+    true,
+  );
 
   return (
     <section className="rounded-xl border border-slate-800 bg-slate-900">
@@ -151,7 +195,7 @@ export function CueLooperPageMarkers(props: CueLooperPageMarkersProps) {
                     setLearningId(learningId === m.id ? undefined : m.id);
                   }}
                   aria-label={`Set cue key for ${m.label}`}
-                  title="Click, then press a key. Backspace clears, Esc cancels."
+                  title="Click, then press a key or hit a MIDI note/pedal. Backspace clears, Esc cancels."
                   className={`inline-flex min-w-28 items-center justify-center gap-1 rounded-md border px-2 py-1 text-sm ${
                     learningId === m.id
                       ? 'border-brand-yellow text-brand-yellow'
@@ -160,8 +204,10 @@ export function CueLooperPageMarkers(props: CueLooperPageMarkersProps) {
                 >
                   <IconKeyboard size={16} aria-hidden />
                   {learningId === m.id
-                    ? 'Press a key…'
-                    : (keyLabel(m.keyBinding) ?? m.midiBinding ?? 'Learn')}
+                    ? 'Press a key or MIDI…'
+                    : [keyLabel(m.keyBinding), m.midiBinding && midiLabel(m.midiBinding)]
+                        .filter(Boolean)
+                        .join(' · ') || 'Learn'}
                 </button>
                 <button
                   type="button"
@@ -181,11 +227,17 @@ export function CueLooperPageMarkers(props: CueLooperPageMarkersProps) {
           {learnError}
         </p>
       )}
-      {!midiSupported && (
-        <p className="border-t border-slate-800 p-3 text-xs text-slate-500">
-          MIDI is not supported in this browser. Keyboard cues still work.
-        </p>
-      )}
+      <p className="border-t border-slate-800 p-3 text-xs text-slate-500">
+        {!midi.supported
+          ? 'MIDI is not supported in this browser (use a Chromium-based browser). Keyboard cues still work.'
+          : midi.state === 'denied'
+            ? 'MIDI access was blocked. Allow it in the browser site settings to use MIDI cues.'
+            : midi.state === 'ready'
+              ? midi.inputs.length > 0
+                ? `MIDI ready: ${midi.inputs.join(', ')}`
+                : 'No MIDI device detected. Connect one and it will appear here.'
+              : 'Waiting for MIDI permission…'}
+      </p>
     </section>
   );
 }

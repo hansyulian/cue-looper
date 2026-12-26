@@ -1,9 +1,12 @@
 import { useRef, useState } from 'react';
+import { matchesBinding, useMidiMessages } from '../../audio/midi';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { useMarkerKeys } from '../../hooks/useMarkerKeys';
 import { CueLooperPageBackup } from './CueLooperPage.Backup';
 import { CueLooperPageMarkers } from './CueLooperPage.Markers';
 import { CueLooperPageSong, type CueLooperPageSongHandle } from './CueLooperPage.Song';
 import type { CueMarker } from '../../types';
+import { CueLooperPageGuide } from './CueLooperPage.Guide';
 
 export function CueLooperPage() {
   const [songTitle, setSongTitle] = useState<string>();
@@ -18,6 +21,17 @@ export function CueLooperPage() {
     songRef.current?.playMarker(marker);
   };
   useMarkerKeys(markers, onTriggerMarker, hasSong);
+  // Escape drops the active cue (and its loop); play/pause is untouched.
+  useEscapeKey(() => {
+    setActiveMarkerId(undefined);
+    songRef.current?.clearLoop();
+  }, hasSong);
+  useMidiMessages((message) => {
+    const marker = markers.find(
+      (m) => m.midiBinding && matchesBinding(m.midiBinding, message),
+    );
+    if (marker) onTriggerMarker(marker);
+  }, hasSong);
 
   // TODO: wire to JSON backup logic.
   const onImportMarkers = (file: File) => {
@@ -59,6 +73,7 @@ export function CueLooperPage() {
           />
         </>
       )}
+      <CueLooperPageGuide />
     </div>
   );
 }
