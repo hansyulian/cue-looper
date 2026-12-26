@@ -16,8 +16,10 @@ const api = () => holder.value!;
 function Probe(props: {
   callback: (value: string) => void;
   options?: DeferedCallbackOptions;
+  deps?: unknown[];
 }) {
-  const deferred = useDeferedCallback(props.callback, props.options);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const deferred = useDeferedCallback(props.callback, props.deps ?? [], props.options);
   useEffect(() => {
     holder.value = deferred;
   });
@@ -29,8 +31,12 @@ function mount(callback: (value: string) => void, options?: DeferedCallbackOptio
   act(() => root!.render(<Probe callback={callback} options={options} />));
 }
 
-function rerender(callback: (value: string) => void, options?: DeferedCallbackOptions) {
-  act(() => root!.render(<Probe callback={callback} options={options} />));
+function rerender(
+  callback: (value: string) => void,
+  options?: DeferedCallbackOptions,
+  deps?: unknown[],
+) {
+  act(() => root!.render(<Probe callback={callback} options={options} deps={deps} />));
 }
 
 function unmount() {
@@ -115,22 +121,44 @@ describe('useDeferedCallback', () => {
     expect(fn.mock.calls).toEqual([['a'], ['b']]);
   });
 
-  it('runs the latest callback passed on a later render', () => {
+  it('keeps the old callback while deps are unchanged, like useCallback', () => {
     const first = vi.fn();
     const second = vi.fn();
     mount(first, { timeoutMS: 500 });
     api().call('a');
-    rerender(second, { timeoutMS: 500 });
+    rerender(second, { timeoutMS: 500 }); // same (empty) deps
+    vi.advanceTimersByTime(500);
+    expect(first).toHaveBeenCalledWith('a');
+    expect(second).not.toHaveBeenCalled();
+  });
+
+  it('switches to the new callback when deps change', () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    mount(first, { timeoutMS: 500 });
+    api().call('a'); // pending while deps change
+    rerender(second, { timeoutMS: 500 }, ['changed']);
     vi.advanceTimersByTime(500);
     expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledExactlyOnceWith('a');
+  });
+
+  it('commit uses the callback for the latest deps', () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    mount(first);
+    rerender(second, undefined, [1]);
+    api().call('a');
+    api().commit();
     expect(second).toHaveBeenCalledWith('a');
+    expect(first).not.toHaveBeenCalled();
   });
 
   it('keeps call, cancel and commit identity across renders', () => {
     const fn = vi.fn();
     mount(fn);
     const before = api();
-    rerender(vi.fn(), { timeoutMS: 5 });
+    rerender(vi.fn(), { timeoutMS: 5 }, ['changed']);
     expect(api()).toBe(before);
   });
 

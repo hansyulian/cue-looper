@@ -28,6 +28,7 @@ export function CueLooperPage() {
   // Debounced write of the current song's markers to local storage.
   const deferredSave = useDeferedCallback<PendingSave>(
     ({ title, markers }) => onSongChange({ title, markers: markersToED(markers) }),
+    [onSongChange],
     { timeoutMS: SAVE_DEFER_MS, commitOnUnmount: true },
   );
   const { commit: commitSave } = deferredSave;
