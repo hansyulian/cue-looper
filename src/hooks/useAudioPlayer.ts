@@ -1,0 +1,95 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AudioEngine } from '../audio/AudioEngine';
+
+export function useAudioPlayer() {
+  const engineRef = useRef<AudioEngine>(null);
+  const rafRef = useRef(0);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [positionSec, setPositionSec] = useState(0);
+  const [durationSec, setDurationSec] = useState(0);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string>();
+
+  const getEngine = useCallback(() => {
+    if (!engineRef.current) {
+      const engine = new AudioEngine();
+      engine.onEnded = () => {
+        setIsPlaying(false);
+        setPositionSec(0);
+      };
+      engineRef.current = engine;
+    }
+    return engineRef.current;
+  }, []);
+
+  // Drive the playhead display from the audio clock while playing.
+  useEffect(() => {
+    if (!isPlaying) return;
+    const tick = () => {
+      setPositionSec(getEngine().position);
+      rafRef.current = requestAnimationFrame(tick);
+    };
+    rafRef.current = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafRef.current);
+  }, [isPlaying, getEngine]);
+
+  useEffect(() => {
+    return () => {
+      engineRef.current?.dispose();
+      engineRef.current = null;
+    };
+  }, []);
+
+  const load = useCallback(
+    async (file: File): Promise<boolean> => {
+      const engine = getEngine();
+      setIsLoading(true);
+      setError(undefined);
+      try {
+        await engine.load(file);
+        setDurationSec(engine.duration);
+        setPositionSec(0);
+        setIsPlaying(false);
+        return true;
+      } catch {
+        setError(`Could not decode "${file.name}". Try another audio file.`);
+        return false;
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [getEngine],
+  );
+
+  const togglePlay = useCallback(async () => {
+    const engine = getEngine();
+    if (engine.isPlaying) {
+      engine.pause();
+      setPositionSec(engine.position);
+      setIsPlaying(false);
+    } else {
+      await engine.play();
+      setIsPlaying(engine.isPlaying);
+    }
+  }, [getEngine]);
+
+  const seek = useCallback(
+    (sec: number) => {
+      const engine = getEngine();
+      engine.seek(sec);
+      setPositionSec(engine.position);
+    },
+    [getEngine],
+  );
+
+  return {
+    isPlaying,
+    positionSec,
+    durationSec,
+    isLoading,
+    error,
+    load,
+    togglePlay,
+    seek,
+  };
+}
