@@ -6,14 +6,19 @@ import { useMarkerKeys } from '../../hooks/useMarkerKeys';
 import { CueLooperPageBackup } from './CueLooperPage.Backup';
 import { CueLooperPageMarkers } from './CueLooperPage.Markers';
 import { CueLooperPageSong, type CueLooperPageSongHandle } from './CueLooperPage.Song';
-import type { CueMarker } from '../../types';
+import type { CueMarker, SongTempo } from '../../types';
 import { CueLooperPageGuide } from './CueLooperPage.Guide';
 import { useSongSettingsSync } from '../../contexts/SongSettingsSyncContext';
-import { markersFromED, markersToED } from '../../modules/songMapping';
+import {
+  markersFromED,
+  markersToED,
+  tempoFromED,
+  tempoToED,
+} from '../../modules/songMapping';
 
 const SAVE_DEFER_MS = 10_000; // 10 seconds defer
 
-type PendingSave = { title: string; markers: CueMarker[] };
+type PendingSave = { title: string; markers: CueMarker[]; tempo?: SongTempo };
 
 export function CueLooperPage() {
   const [songTitle, setSongTitle] = useState<string>();
@@ -22,12 +27,16 @@ export function CueLooperPage() {
   const activeMarker = markers.find((m) => m.id === activeMarkerId);
   const songRef = useRef<CueLooperPageSongHandle>(null);
   const hasSong = songTitle !== undefined;
+  const [tempo, setTempo] = useState<SongTempo>();
   const markersRef = useRef(markers);
+  const tempoRef = useRef(tempo);
+  const titleRef = useRef(songTitle);
   const { onSongChange, findSong } = useSongSettingsSync();
 
   // Debounced write of the current song's markers to local storage.
   const deferredSave = useDeferedCallback<PendingSave>(
-    ({ title, markers }) => onSongChange({ title, markers: markersToED(markers) }),
+    ({ title, markers, tempo }) =>
+      onSongChange({ title, markers: markersToED(markers), tempo: tempoToED(tempo) }),
     [onSongChange],
     { timeoutMS: SAVE_DEFER_MS, commitOnUnmount: true },
   );
@@ -46,20 +55,38 @@ export function CueLooperPage() {
     };
   }, [commitSave]);
 
+  const queueSave = () => {
+    const title = titleRef.current;
+    if (title === undefined) return;
+    deferredSave.call({ title, markers: markersRef.current, tempo: tempoRef.current });
+  };
+
   const changeMarkers = (next: CueMarker[]) => {
     markersRef.current = next;
     setMarkers(next);
-    if (songTitle !== undefined) deferredSave.call({ title: songTitle, markers: next });
+    queueSave();
   };
 
-  const onSongLoaded = (title: string) => {
+  const changeTempo = (next: SongTempo) => {
+    tempoRef.current = next;
+    setTempo(next);
+    queueSave();
+  };
+
+  /** Returns true when saved tempo was restored, so the song doesn't need detection. */
+  const onSongLoaded = (title: string): boolean => {
     commitSave(); // flush edits of the previous song before switching
     const saved = findSong(title);
     const restored = saved ? markersFromED(saved.markers) : [];
+    const restoredTempo = tempoFromED(saved?.tempo);
     markersRef.current = restored;
+    tempoRef.current = restoredTempo;
+    titleRef.current = title;
     setMarkers(restored);
+    setTempo(restoredTempo);
     setActiveMarkerId(undefined);
     setSongTitle(title);
+    return restoredTempo !== undefined;
   };
 
   const onTriggerMarker = (marker: CueMarker) => {
@@ -103,7 +130,9 @@ export function CueLooperPage() {
         songTitle={songTitle}
         markers={markers}
         activeMarker={activeMarker}
+        tempo={tempo}
         onSongLoaded={onSongLoaded}
+        onChangeTempo={changeTempo}
         onAddMarker={onAddSongMarker}
       />
       {hasSong && (

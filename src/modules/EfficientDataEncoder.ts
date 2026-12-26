@@ -10,7 +10,10 @@ export const EfficientDataEncoder = {
 export type SongED = {
   title: string;
   markers: MarkerED[];
+  tempo?: TempoED;
 };
+
+export type TempoED = { bpm: number; offset: number };
 
 export type MarkerED = {
   label: string;
@@ -22,7 +25,9 @@ export type MarkerED = {
 
 export type EncodedSongED = [
   string, // title
-  EncodedMarkerED[], // markers:
+  EncodedMarkerED[], // markers
+  (number | null)?, // bpm, absent in data saved before tempo existed
+  (number | null)?, // beat offset in seconds
 ];
 export type EncodedMarkerED = [
   string,
@@ -45,7 +50,12 @@ function encode(songs: SongED[]): EncodedSongED[] {
         marker.end ?? null,
       ]);
     }
-    result.push([song.title, markers]);
+    result.push([
+      song.title,
+      markers,
+      song.tempo ? Math.round(song.tempo.bpm * 100) / 100 : null,
+      song.tempo ? Math.round(song.tempo.offset * 1000) / 1000 : null,
+    ]);
   }
   return result;
 }
@@ -66,6 +76,7 @@ function decode(encodedSongs: EncodedSongED[]): SongED[] {
     result.push({
       title: song[0],
       markers,
+      tempo: decodeTempo(song[2], song[3]),
     });
   }
   return result;
@@ -88,4 +99,20 @@ function decodeMidi(text: string): MidiBinding {
     throw new Error(`MIDI binding out of range: "${text}"`);
   }
   return { type: match[1] === 'n' ? 'noteon' : 'cc', number, channel };
+}
+
+/** Both missing means no tempo. Anything else that isn't a sane pair is corrupted data. */
+function decodeTempo(bpm: unknown, offset: unknown): TempoED | undefined {
+  if (bpm == null && offset == null) return undefined;
+  if (
+    typeof bpm !== 'number' ||
+    typeof offset !== 'number' ||
+    !Number.isFinite(bpm) ||
+    !Number.isFinite(offset) ||
+    bpm <= 0 ||
+    offset < 0
+  ) {
+    throw new Error('Invalid tempo');
+  }
+  return { bpm, offset };
 }

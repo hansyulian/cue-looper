@@ -106,7 +106,11 @@ export function useAudioPlayer() {
     setLoop(undefined);
   }, [getEngine]);
 
+  const detectTempo = useCallback(() => getEngine().detectTempo(), [getEngine]);
+
   return {
+    getEngine,
+    detectTempo,
     isPlaying,
     positionSec,
     durationSec,

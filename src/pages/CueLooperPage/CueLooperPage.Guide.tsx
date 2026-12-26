@@ -27,6 +27,11 @@ const SHORTCUTS: Shortcut[] = [
       'Jump to that cue and play. If the cue has an end time it loops until you trigger another cue, press Esc or click the waveform.',
   },
   {
+    keys: 'Metronome',
+    description:
+      'The tempo is detected from the audio when a song loads, and saved with it. Fix a wrong BPM with ÷2, ×2, Tap or by typing it. If the accented click (the first beat of each bar) is on the wrong beat, move it with −1 beat and +1 beat, or type the offset in milliseconds.',
+  },
+  {
     keys: <Kbd>Backspace</Kbd>,
     description:
       'While a cue is waiting for a key or MIDI input, clear its bindings. Esc cancels.',

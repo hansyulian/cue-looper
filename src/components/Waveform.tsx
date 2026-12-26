@@ -5,13 +5,17 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from 'react';
+import { BEATS_PER_BAR } from '../audio/metronomePlan';
 
 const COLORS = {
   played: 'rgb(48 111 199)', // brand blue
   unplayed: 'rgb(71 85 105)', // slate-600
   marker: 'rgb(246 194 74)', // brand yellow
   playhead: 'rgb(241 245 249)', // slate-100
+  beat: 'rgb(148 163 184 / 0.25)', // slate-400, faint
+  bar: 'rgb(246 194 74 / 0.45)', // brand yellow, the first beat of each bar
 };
+const MIN_BEAT_SPACING_PX = 6;
 const BAR_WIDTH = 2;
 const BAR_GAP = 1;
 const KEY_SEEK_SEC = 5;
@@ -21,11 +25,13 @@ type WaveformProps = {
   positionSec: number;
   durationSec: number;
   markerTimes?: number[];
+  /** Draws the beat grid when set. */
+  beatGrid?: { bpm: number; offsetSec: number };
   onSeek: (sec: number) => void;
 };
 
 export function Waveform(props: WaveformProps) {
-  const { peaks, positionSec, durationSec, markerTimes = [], onSeek } = props;
+  const { peaks, positionSec, durationSec, markerTimes = [], beatGrid, onSeek } = props;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [dragging, setDragging] = useState(false);
@@ -69,6 +75,21 @@ export function Waveform(props: WaveformProps) {
       ctx.fillRect(x, mid - barHeight / 2, BAR_WIDTH, barHeight);
     }
 
+    if (beatGrid) {
+      const period = 60 / beatGrid.bpm;
+      if ((period / durationSec) * width >= MIN_BEAT_SPACING_PX) {
+        const first = Math.ceil(-beatGrid.offsetSec / period);
+        for (let beat = first; ; beat++) {
+          const t = beatGrid.offsetSec + beat * period;
+          if (t > durationSec) break;
+          const isBarStart =
+            ((beat % BEATS_PER_BAR) + BEATS_PER_BAR) % BEATS_PER_BAR === 0;
+          ctx.fillStyle = isBarStart ? COLORS.bar : COLORS.beat;
+          ctx.fillRect(Math.round((t / durationSec) * width), 0, 1, height);
+        }
+      }
+    }
+
     ctx.fillStyle = COLORS.marker;
     for (const t of markerTimes) {
       ctx.fillRect((t / durationSec) * width - 1, 0, 2, height);
@@ -76,7 +97,7 @@ export function Waveform(props: WaveformProps) {
 
     ctx.fillStyle = COLORS.playhead;
     ctx.fillRect(playedX - 1, 0, 2, height);
-  }, [peaks, positionSec, durationSec, markerTimes, size]);
+  }, [peaks, positionSec, durationSec, markerTimes, beatGrid, size]);
 
   const seekFromPointer = (e: PointerEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();

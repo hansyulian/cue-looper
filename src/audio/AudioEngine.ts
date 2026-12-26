@@ -1,3 +1,5 @@
+import { estimateTempo, type TempoEstimate } from './tempo';
+
 /**
  * Plays a decoded AudioBuffer through AudioBufferSourceNode instances.
  * The playhead is derived from AudioContext.currentTime, never from an <audio> element.
@@ -5,6 +7,15 @@
 const MIN_LOOP_SEC = 0.05;
 
 export type AudioLoop = { start: number; end: number };
+
+export type PlaybackInfo = {
+  ctx: AudioContext;
+  /** `ctx.currentTime` and `position` are read together so they describe the same instant. */
+  ctxNow: number;
+  position: number;
+  loop?: AudioLoop;
+  duration: number;
+};
 
 export class AudioEngine {
   private ctx?: AudioContext;
@@ -15,6 +26,40 @@ export class AudioEngine {
   private playing = false;
   private loop?: AudioLoop;
   onEnded?: () => void;
+  private transportListeners = new Set<() => void>();
+
+  /** Called after any play, pause, seek, jump, loop change or load. Returns an unsubscribe. */
+  addTransportListener(listener: () => void): () => void {
+    this.transportListeners.add(listener);
+    return () => this.transportListeners.delete(listener);
+  }
+
+  private notifyTransport(): void {
+    this.transportListeners.forEach((listener) => listener());
+  }
+
+  /** Snapshot for schedulers, or undefined unless audio is currently playing. */
+  getPlaybackInfo(): PlaybackInfo | undefined {
+    if (!this.playing || !this.ctx || !this.buffer) return undefined;
+    const ctxNow = this.ctx.currentTime;
+    return {
+      ctx: this.ctx,
+      ctxNow,
+      position: this.position,
+      loop: this.loop,
+      duration: this.buffer.duration,
+    };
+  }
+
+  /** Estimates BPM and beat phase of the loaded song; undefined if no clear pulse. */
+  detectTempo(): TempoEstimate | undefined {
+    const buffer = this.buffer;
+    if (!buffer) return undefined;
+    const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) =>
+      buffer.getChannelData(c),
+    );
+    return estimateTempo(channels, buffer.sampleRate);
+  }
 
   get duration(): number {
     return this.buffer?.duration ?? 0;
@@ -70,6 +115,7 @@ export class AudioEngine {
     this.offset = 0;
     this.loop = undefined;
     this.playing = false;
+    this.notifyTransport();
   }
 
   async play(): Promise<void> {
@@ -79,6 +125,7 @@ export class AudioEngine {
     if (ctx.state === 'suspended') await ctx.resume();
     if (this.offset >= buffer.duration) this.offset = 0;
     this.startSource(this.offset);
+    this.notifyTransport();
   }
 
   pause(): void {
@@ -86,6 +133,7 @@ export class AudioEngine {
     this.offset = this.position;
     this.stopSource();
     this.playing = false;
+    this.notifyTransport();
   }
 
   /**
@@ -106,6 +154,7 @@ export class AudioEngine {
       this.offset = start;
       await this.play();
     }
+    this.notifyTransport();
   }
 
   /** Leaves the loop but keeps the playhead and the play/pause state as they are. */
@@ -119,6 +168,7 @@ export class AudioEngine {
     } else {
       this.offset = position;
     }
+    this.notifyTransport();
   }
 
   /** Manual seek; leaves any active loop. */
@@ -132,6 +182,7 @@ export class AudioEngine {
     } else {
       this.offset = target;
     }
+    this.notifyTransport();
   }
 
   dispose(): void {
@@ -162,6 +213,7 @@ export class AudioEngine {
       this.source = undefined;
       this.playing = false;
       this.offset = 0;
+      this.notifyTransport();
       this.onEnded?.();
     };
     source.start(0, offsetSec);

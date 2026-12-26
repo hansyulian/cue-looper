@@ -1,5 +1,5 @@
-import type { CueMarker } from '../types';
-import type { MarkerED } from './EfficientDataEncoder';
+import type { CueMarker, SongTempo } from '../types';
+import type { MarkerED, TempoED } from './EfficientDataEncoder';
 
 /** Times are stored to the millisecond; floats like 118.20000000000002 only waste space. */
 const roundMs = (sec: number) => Math.round(sec * 1000) / 1000;
@@ -24,4 +24,12 @@ export function markersFromED(markers: MarkerED[]): CueMarker[] {
     keyBinding: m.key,
     midiBinding: m.midi,
   }));
+}
+
+export function tempoToED(tempo: SongTempo | undefined): TempoED | undefined {
+  return tempo && { bpm: tempo.bpm, offset: tempo.offsetSec };
+}
+
+export function tempoFromED(tempo: TempoED | undefined): SongTempo | undefined {
+  return tempo && { bpm: tempo.bpm, offsetSec: tempo.offset };
 }

@@ -13,3 +13,9 @@ export type CueMarker = {
   keyBinding?: string;
   midiBinding?: MidiBinding;
 };
+
+export type SongTempo = {
+  bpm: number;
+  /** Song time, in seconds, of the first beat of a bar. The grid extends both ways. */
+  offsetSec: number;
+};

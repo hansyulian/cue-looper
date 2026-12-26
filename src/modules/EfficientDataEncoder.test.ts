@@ -79,7 +79,7 @@ describe('encode', () => {
         ],
       },
     ]);
-    expect(encoded).toEqual([['Song', [['A', 'KeyQ', 'c64.1', 1.5, 9]]]]);
+    expect(encoded).toEqual([['Song', [['A', 'KeyQ', 'c64.1', 1.5, 9]], null, null]]);
   });
 
   it('fills missing optional fields with null so JSON keeps the tuple length', () => {
@@ -90,7 +90,9 @@ describe('encode', () => {
 
   it('handles no songs and songs without markers', () => {
     expect(ED.encode([])).toEqual([]);
-    expect(ED.encode([{ title: 'Empty', markers: [] }])).toEqual([['Empty', []]]);
+    expect(ED.encode([{ title: 'Empty', markers: [] }])).toEqual([
+      ['Empty', [], null, null],
+    ]);
   });
 
   it('does not mutate its input', () => {
@@ -180,5 +182,47 @@ describe('round trip', () => {
     const compact = JSON.stringify(ED.encode(songs)).length;
     const verbose = JSON.stringify(songs).length;
     expect(compact).toBeLessThan(verbose);
+  });
+});
+
+describe('tempo', () => {
+  const song = (tempo?: { bpm: number; offset: number }): SongED => ({
+    title: 'S',
+    markers: [],
+    tempo,
+  });
+
+  it('encodes bpm and offset after the markers, rounded', () => {
+    expect(ED.encode([song({ bpm: 120.123456, offset: 0.12345678 })])).toEqual([
+      ['S', [], 120.12, 0.123],
+    ]);
+  });
+
+  it('round-trips through JSON', () => {
+    const back = ED.decode(
+      JSON.parse(JSON.stringify(ED.encode([song({ bpm: 93.5, offset: 0.25 }), song()]))),
+    );
+    expect(back[0].tempo).toEqual({ bpm: 93.5, offset: 0.25 });
+    expect(back[1].tempo).toBeUndefined();
+  });
+
+  it('reads data saved before tempo existed (two-item songs)', () => {
+    const [old] = ED.decode([['Old', [['A', null, null, 1, null]]]]);
+    expect(old.tempo).toBeUndefined();
+    expect(old.markers).toHaveLength(1);
+  });
+
+  it('treats a broken tempo as corrupted data', () => {
+    const bad: unknown[] = [
+      ['S', [], 120, null],
+      ['S', [], null, 0.5],
+      ['S', [], 'fast', 0.5],
+      ['S', [], 0, 0.5],
+      ['S', [], 120, -1],
+      ['S', [], Infinity, 0.5],
+    ];
+    for (const entry of bad) {
+      expect(() => ED.decode([entry] as never)).toThrow();
+    }
   });
 });
