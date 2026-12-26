@@ -13,7 +13,7 @@ export function AppLayout(props: AppLayoutProps) {
             <IconRepeat size={20} aria-hidden />
           </span>
           <h1 className="text-lg font-semibold tracking-tight">Cue Looper</h1>
-          <span className="text-sm text-slate-400">Music practice</span>
+          <span className="text-sm text-slate-400">Musician practice buddy</span>
         </div>
       </header>
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6">{children}</main>
