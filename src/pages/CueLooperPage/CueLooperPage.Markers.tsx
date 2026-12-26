@@ -1,24 +1,14 @@
+import { useEffect, useRef, useState } from 'react';
 import { IconKeyboard, IconRepeat, IconTrash, IconX } from '@tabler/icons-react';
 import { TimeInput } from '../../components/TimeInput';
-
-export type CueMarkerView = {
-  id: string;
-  label: string;
-  startSec: number;
-  endSec?: number;
-  keyBinding?: string;
-  midiBinding?: string;
-};
-
-function keyLabel(code?: string): string | undefined {
-  return code?.replace(/^Key/, '').replace(/^Digit/, '');
-}
+import { RESERVED_CODES, keyLabel } from '../../utils/keyboard';
+import type { CueMarker } from '../../types';
 
 type CueLooperPageMarkersProps = {
-  markers: CueMarkerView[];
-  activeMarker?: CueMarkerView;
-  onChangeMarkers: (markers: CueMarkerView[]) => void;
-  onSetActiveMarker: (marker: CueMarkerView) => void;
+  markers: CueMarker[];
+  activeMarker?: CueMarker;
+  onChangeMarkers: (markers: CueMarker[]) => void;
+  onSetActiveMarker: (marker: CueMarker) => void;
 };
 
 export function CueLooperPageMarkers(props: CueLooperPageMarkersProps) {
@@ -26,10 +16,59 @@ export function CueLooperPageMarkers(props: CueLooperPageMarkersProps) {
   const midiSupported =
     typeof navigator !== 'undefined' && 'requestMIDIAccess' in navigator;
 
-  const updateMarker = (id: string, patch: Partial<CueMarkerView>) =>
+  const updateMarker = (id: string, patch: Partial<CueMarker>) =>
     onChangeMarkers(markers.map((m) => (m.id === id ? { ...m, ...patch } : m)));
   const removeMarker = (id: string) =>
     onChangeMarkers(markers.filter((m) => m.id !== id));
+
+  // "Learn" mode: the next key press becomes the binding for that marker.
+  const [learningId, setLearningId] = useState<string>();
+  const [learnError, setLearnError] = useState<string>();
+  const markersRef = useRef(markers);
+  useEffect(() => {
+    markersRef.current = markers;
+  });
+
+  useEffect(() => {
+    if (!learningId) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      // Capture phase + stopPropagation so Space/cue shortcuts don't also fire.
+      e.preventDefault();
+      e.stopPropagation();
+      const current = markersRef.current;
+      const apply = (keyBinding?: string) => {
+        onChangeMarkers(
+          current.map((m) => (m.id === learningId ? { ...m, keyBinding } : m)),
+        );
+        setLearningId(undefined);
+        setLearnError(undefined);
+      };
+      if (e.code === 'Escape')
+        return apply(current.find((m) => m.id === learningId)?.keyBinding);
+      if (e.code === 'Backspace' || e.code === 'Delete') return apply(undefined);
+      if (e.repeat) return;
+      if (RESERVED_CODES.has(e.code)) {
+        setLearnError(
+          e.code === 'Space'
+            ? 'Space is reserved for play/pause. Pick another key.'
+            : `${keyLabel(e.code)} can't be used as a cue key.`,
+        );
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) {
+        setLearnError('Use a single key without Ctrl, Alt or Cmd.');
+        return;
+      }
+      const owner = current.find((m) => m.keyBinding === e.code && m.id !== learningId);
+      if (owner) {
+        setLearnError(`${keyLabel(e.code)} is already used by "${owner.label}".`);
+        return;
+      }
+      apply(e.code);
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [learningId, onChangeMarkers]);
 
   return (
     <section className="rounded-xl border border-slate-800 bg-slate-900">
@@ -107,10 +146,22 @@ export function CueLooperPageMarkers(props: CueLooperPageMarkersProps) {
                 </span>
                 <button
                   type="button"
-                  className="inline-flex min-w-28 items-center justify-center gap-1 rounded-md border border-slate-700 px-2 py-1 text-sm hover:bg-slate-800"
+                  onClick={() => {
+                    setLearnError(undefined);
+                    setLearningId(learningId === m.id ? undefined : m.id);
+                  }}
+                  aria-label={`Set cue key for ${m.label}`}
+                  title="Click, then press a key. Backspace clears, Esc cancels."
+                  className={`inline-flex min-w-28 items-center justify-center gap-1 rounded-md border px-2 py-1 text-sm ${
+                    learningId === m.id
+                      ? 'border-brand-yellow text-brand-yellow'
+                      : 'border-slate-700 hover:bg-slate-800'
+                  }`}
                 >
                   <IconKeyboard size={16} aria-hidden />
-                  {keyLabel(m.keyBinding) ?? m.midiBinding ?? 'Learn'}
+                  {learningId === m.id
+                    ? 'Press a key…'
+                    : (keyLabel(m.keyBinding) ?? m.midiBinding ?? 'Learn')}
                 </button>
                 <button
                   type="button"
@@ -124,6 +175,11 @@ export function CueLooperPageMarkers(props: CueLooperPageMarkersProps) {
             );
           })}
         </ul>
+      )}
+      {learnError && (
+        <p role="alert" className="border-t border-slate-800 p-3 text-sm text-brand-red">
+          {learnError}
+        </p>
       )}
       {!midiSupported && (
         <p className="border-t border-slate-800 p-3 text-xs text-slate-500">

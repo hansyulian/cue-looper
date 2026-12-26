@@ -1,17 +1,5 @@
 import { useEffect, useRef } from 'react';
-
-function isTextEntry(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  if (target.isContentEditable) return true;
-  if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) {
-    return true;
-  }
-  if (target instanceof HTMLInputElement) {
-    // Range/checkbox/file inputs don't type text, so Space can toggle playback there.
-    return !['range', 'checkbox', 'radio', 'button', 'file'].includes(target.type);
-  }
-  return false;
-}
+import { isTextEntry } from '../utils/keyboard';
 
 /** Calls `onToggle` when Space is pressed anywhere on the page, except while typing. */
 export function useSpaceToggle(onToggle: () => void, enabled = true) {

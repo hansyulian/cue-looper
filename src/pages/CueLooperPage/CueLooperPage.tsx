@@ -1,13 +1,23 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { useMarkerKeys } from '../../hooks/useMarkerKeys';
 import { CueLooperPageBackup } from './CueLooperPage.Backup';
-import { CueLooperPageMarkers, type CueMarkerView } from './CueLooperPage.Markers';
-import { CueLooperPageSong } from './CueLooperPage.Song';
+import { CueLooperPageMarkers } from './CueLooperPage.Markers';
+import { CueLooperPageSong, type CueLooperPageSongHandle } from './CueLooperPage.Song';
+import type { CueMarker } from '../../types';
 
 export function CueLooperPage() {
   const [songTitle, setSongTitle] = useState<string>();
-  const [markers, setMarkers] = useState<CueMarkerView[]>([]);
-  const [activeMarker, setActiveMarker] = useState<CueMarkerView>();
+  const [markers, setMarkers] = useState<CueMarker[]>([]);
+  const [activeMarkerId, setActiveMarkerId] = useState<string>();
+  const activeMarker = markers.find((m) => m.id === activeMarkerId);
+  const songRef = useRef<CueLooperPageSongHandle>(null);
   const hasSong = songTitle !== undefined;
+
+  const onTriggerMarker = (marker: CueMarker) => {
+    setActiveMarkerId(marker.id);
+    songRef.current?.playMarker(marker);
+  };
+  useMarkerKeys(markers, onTriggerMarker, hasSong);
 
   // TODO: wire to JSON backup logic.
   const onImportMarkers = (file: File) => {
@@ -28,6 +38,7 @@ export function CueLooperPage() {
   return (
     <div className="flex flex-col gap-6">
       <CueLooperPageSong
+        ref={songRef}
         songTitle={songTitle}
         markers={markers}
         activeMarker={activeMarker}
@@ -40,7 +51,7 @@ export function CueLooperPage() {
             markers={markers}
             activeMarker={activeMarker}
             onChangeMarkers={setMarkers}
-            onSetActiveMarker={setActiveMarker}
+            onSetActiveMarker={onTriggerMarker}
           />
           <CueLooperPageBackup
             onImportMarkers={onImportMarkers}

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useImperativeHandle, useMemo, type Ref } from 'react';
 import {
   IconLoader2,
   IconMusic,
@@ -13,18 +13,24 @@ import { useMediaSession } from '../../hooks/useMediaSession';
 import { useSpaceToggle } from '../../hooks/useSpaceToggle';
 import { Waveform } from '../../components/Waveform';
 import { formatTime } from '../../utils/time';
-import type { CueMarkerView } from './CueLooperPage.Markers';
+import type { CueMarker } from '../../types';
+
+export type CueLooperPageSongHandle = {
+  /** Jumps to the marker and plays; loops when the marker has an end time. */
+  playMarker: (marker: CueMarker) => void;
+};
 
 type CueLooperPageSongProps = {
+  ref?: Ref<CueLooperPageSongHandle>;
   songTitle?: string;
-  markers: CueMarkerView[];
-  activeMarker?: CueMarkerView;
+  markers: CueMarker[];
+  activeMarker?: CueMarker;
   onSongLoaded: (title: string) => void;
   onAddMarker: (positionSec: number) => void;
 };
 
 export function CueLooperPageSong(props: CueLooperPageSongProps) {
-  const { songTitle, markers, activeMarker, onSongLoaded, onAddMarker } = props;
+  const { ref, songTitle, markers, activeMarker, onSongLoaded, onAddMarker } = props;
   const player = useAudioPlayer();
   const {
     isPlaying,
@@ -35,6 +41,7 @@ export function CueLooperPageSong(props: CueLooperPageSongProps) {
     error,
     togglePlay: onTogglePlay,
     seek: onSeek,
+    jumpTo,
   } = player;
   const hasSong = songTitle !== undefined;
 
@@ -50,6 +57,13 @@ export function CueLooperPageSong(props: CueLooperPageSongProps) {
   const onLoadSong = async (file: File) => {
     if (await player.load(file)) onSongLoaded(file.name);
   };
+  useImperativeHandle(
+    ref,
+    () => ({
+      playMarker: (marker) => void jumpTo(marker.startSec, marker.endSec),
+    }),
+    [jumpTo],
+  );
   const markerTimes = useMemo(() => markers.map((m) => m.startSec), [markers]);
 
   return (
@@ -125,6 +139,11 @@ export function CueLooperPageSong(props: CueLooperPageSongProps) {
                   <IconRepeat size={16} className="text-brand-green" aria-hidden />
                   <span className="text-slate-100">{activeMarker.label}</span>
                   <span className="font-mono">{formatTime(activeMarker.startSec)}</span>
+                  {player.loop && (
+                    <span className="rounded bg-brand-green/20 px-1.5 py-0.5 text-xs text-brand-green">
+                      Looping to {formatTime(player.loop.end)}
+                    </span>
+                  )}
                 </>
               ) : (
                 `${markers.length} ${markers.length === 1 ? 'marker' : 'markers'} · no cue active`

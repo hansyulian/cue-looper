@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AudioEngine } from '../audio/AudioEngine';
+import { AudioEngine, type AudioLoop } from '../audio/AudioEngine';
 
 const PEAK_COUNT = 2000;
 
@@ -10,6 +10,7 @@ export function useAudioPlayer() {
   const [positionSec, setPositionSec] = useState(0);
   const [durationSec, setDurationSec] = useState(0);
   const [peaks, setPeaks] = useState<Float32Array>();
+  const [loop, setLoop] = useState<AudioLoop>();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -54,6 +55,7 @@ export function useAudioPlayer() {
         setPeaks(engine.getPeaks(PEAK_COUNT));
         setPositionSec(0);
         setIsPlaying(false);
+        setLoop(undefined);
         return true;
       } catch {
         setError(`Could not decode "${file.name}". Try another audio file.`);
@@ -81,7 +83,19 @@ export function useAudioPlayer() {
     (sec: number) => {
       const engine = getEngine();
       engine.seek(sec);
+      setLoop(undefined);
       setPositionSec(engine.position);
+    },
+    [getEngine],
+  );
+
+  const jumpTo = useCallback(
+    async (startSec: number, endSec?: number) => {
+      const engine = getEngine();
+      await engine.jump(startSec, endSec);
+      setIsPlaying(engine.isPlaying);
+      setPositionSec(engine.position);
+      setLoop(engine.activeLoop);
     },
     [getEngine],
   );
@@ -96,5 +110,7 @@ export function useAudioPlayer() {
     load,
     togglePlay,
     seek,
+    jumpTo,
+    loop,
   };
 }

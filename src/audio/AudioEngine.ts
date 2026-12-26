@@ -2,6 +2,10 @@
  * Plays a decoded AudioBuffer through AudioBufferSourceNode instances.
  * The playhead is derived from AudioContext.currentTime, never from an <audio> element.
  */
+const MIN_LOOP_SEC = 0.05;
+
+export type AudioLoop = { start: number; end: number };
+
 export class AudioEngine {
   private ctx?: AudioContext;
   private buffer?: AudioBuffer;
@@ -9,6 +13,7 @@ export class AudioEngine {
   private startedAt = 0; // ctx time corresponding to buffer position 0
   private offset = 0; // buffer position while paused
   private playing = false;
+  private loop?: AudioLoop;
   onEnded?: () => void;
 
   get duration(): number {
@@ -22,7 +27,16 @@ export class AudioEngine {
   get position(): number {
     if (!this.buffer) return 0;
     if (!this.playing || !this.ctx) return this.offset;
-    return Math.min(this.ctx.currentTime - this.startedAt, this.buffer.duration);
+    let raw = this.ctx.currentTime - this.startedAt;
+    const loop = this.loop;
+    if (loop && raw >= loop.end) {
+      raw = loop.start + ((raw - loop.start) % (loop.end - loop.start));
+    }
+    return Math.min(raw, this.buffer.duration);
+  }
+
+  get activeLoop(): AudioLoop | undefined {
+    return this.loop;
   }
 
   /** Reduces the buffer to `count` normalized (0..1) peak amplitudes across all channels. */
@@ -54,6 +68,7 @@ export class AudioEngine {
     this.stopSource();
     this.buffer = decoded;
     this.offset = 0;
+    this.loop = undefined;
     this.playing = false;
   }
 
@@ -73,8 +88,30 @@ export class AudioEngine {
     this.playing = false;
   }
 
+  /**
+   * Jumps to `startSec` and plays (starting playback if paused). With `endSec` it loops
+   * [startSec, endSec] until another jump or seek.
+   */
+  async jump(startSec: number, endSec?: number): Promise<void> {
+    const buffer = this.buffer;
+    if (!buffer) return;
+    const start = Math.min(Math.max(startSec, 0), buffer.duration);
+    const end = endSec === undefined ? undefined : Math.min(endSec, buffer.duration);
+    this.loop =
+      end !== undefined && end - start >= MIN_LOOP_SEC ? { start, end } : undefined;
+    if (this.playing) {
+      this.stopSource();
+      this.startSource(start);
+    } else {
+      this.offset = start;
+      await this.play();
+    }
+  }
+
+  /** Manual seek; leaves any active loop. */
   seek(sec: number): void {
     if (!this.buffer) return;
+    this.loop = undefined;
     const target = Math.min(Math.max(sec, 0), this.buffer.duration);
     if (this.playing) {
       this.stopSource();
@@ -101,6 +138,11 @@ export class AudioEngine {
     const ctx = this.ctx!;
     const source = ctx.createBufferSource();
     source.buffer = this.buffer!;
+    if (this.loop) {
+      source.loop = true;
+      source.loopStart = this.loop.start;
+      source.loopEnd = this.loop.end;
+    }
     source.connect(ctx.destination);
     source.onended = () => {
       // Only fires for natural end: stopSource() detaches this handler first.
