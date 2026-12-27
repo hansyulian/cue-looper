@@ -6,6 +6,8 @@ export type SongSettingsSyncContextValue = {
   songs: SongED[];
   /** Saves a song (matched by title) to localStorage right away. Defer in the caller. */
   onSongChange: (song: SongED) => void;
+  /** Removes a saved song (matched by title) from localStorage right away. */
+  onSongDelete: (title: string) => void;
   /** Reads a saved song by title. Always current, even right after `onSongChange`. */
   findSong: (title: string) => SongED | undefined;
 };

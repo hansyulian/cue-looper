@@ -5,7 +5,13 @@ import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { useMarkerKeys } from '../../hooks/useMarkerKeys';
 import { CueLooperPageBackup } from './CueLooperPage.Backup';
 import { CueLooperPageMarkers } from './CueLooperPage.Markers';
-import { CueLooperPageSong, type CueLooperPageSongHandle } from './CueLooperPage.Song';
+import { CueLooperPageDrawer, type DrawerLoadMode } from './CueLooperPage.Drawer';
+import {
+  CueLooperPageSong,
+  type CueLooperPageSongHandle,
+  type SongLoadSource,
+} from './CueLooperPage.Song';
+import type { SongED } from '../../modules/EfficientDataEncoder';
 import type { CueMarker, SongTempo } from '../../types';
 import { CueLooperPageGuide } from './CueLooperPage.Guide';
 import { useSongSettingsSync } from '../../contexts/SongSettingsSyncContext';
@@ -31,7 +37,7 @@ export function CueLooperPage() {
   const markersRef = useRef(markers);
   const tempoRef = useRef(tempo);
   const titleRef = useRef(songTitle);
-  const { onSongChange, findSong } = useSongSettingsSync();
+  const { songs, onSongChange, onSongDelete, findSong } = useSongSettingsSync();
 
   // Debounced write of the current song's markers to local storage.
   const deferredSave = useDeferedCallback<PendingSave>(
@@ -74,9 +80,17 @@ export function CueLooperPage() {
   };
 
   /** Returns true when saved tempo was restored, so the song doesn't need detection. */
-  const onSongLoaded = (title: string): boolean => {
+  const onSongLoaded = (
+    title: string,
+    source: SongLoadSource = { kind: 'saved' },
+  ): boolean => {
     commitSave(); // flush edits of the previous song before switching
-    const saved = findSong(title);
+    const saved =
+      source.kind === 'copy'
+        ? source.from
+        : source.kind === 'fresh'
+          ? undefined
+          : findSong(title);
     const restored = saved ? markersFromED(saved.markers) : [];
     const restoredTempo = tempoFromED(saved?.tempo);
     markersRef.current = restored;
@@ -86,7 +100,38 @@ export function CueLooperPage() {
     setTempo(restoredTempo);
     setActiveMarkerId(undefined);
     setSongTitle(title);
+    // A copy is a new song, so it has to be saved even before the first edit.
+    if (source.kind === 'copy') queueSave();
     return restoredTempo !== undefined;
+  };
+
+  const onDrawerLoad = async (entry: SongED, file: File, mode: DrawerLoadMode) => {
+    const source: SongLoadSource =
+      mode === 'copy' || mode === 'rename'
+        ? { kind: 'copy', from: entry }
+        : mode === 'fresh'
+          ? { kind: 'fresh' }
+          : { kind: 'saved' };
+    const loaded = await songRef.current?.loadFile(file, source);
+    if (loaded && mode === 'rename') {
+      // The new entry is written first, so a closed tab can't lose both.
+      commitSave();
+      onSongDelete(entry.title);
+    }
+  };
+
+  const onDrawerDelete = (entry: SongED) => {
+    if (entry.title === titleRef.current) {
+      // The loaded song loses its saved data: drop pending edits and clear the player's
+      // markers and tempo. The audio stays, and a later edit saves it as a new entry.
+      deferredSave.cancel();
+      markersRef.current = [];
+      tempoRef.current = undefined;
+      setMarkers([]);
+      setTempo(undefined);
+      setActiveMarkerId(undefined);
+    }
+    onSongDelete(entry.title);
   };
 
   const onTriggerMarker = (marker: CueMarker) => {
@@ -150,6 +195,12 @@ export function CueLooperPage() {
         </>
       )}
       <CueLooperPageGuide />
+      <CueLooperPageDrawer
+        songs={songs}
+        currentTitle={songTitle}
+        onLoad={onDrawerLoad}
+        onDelete={onDrawerDelete}
+      />
     </div>
   );
 }

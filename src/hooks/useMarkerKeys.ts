@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { isTextEntry } from '../utils/keyboard';
+import { shouldIgnoreShortcut } from '../utils/keyboard';
 
 type Bindable = { keyBinding?: string };
 
@@ -19,7 +19,14 @@ export function useMarkerKeys<T extends Bindable>(
   useEffect(() => {
     if (!enabled) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || isTextEntry(e.target)) return;
+      if (
+        e.repeat ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey ||
+        shouldIgnoreShortcut(e.target)
+      )
+        return;
       const marker = markersRef.current.find((m) => m.keyBinding === e.code);
       if (!marker) return;
       e.preventDefault();

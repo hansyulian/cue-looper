@@ -78,4 +78,21 @@ describe('SongSettingsSyncProvider', () => {
     expect(found?.markers[0].start).toBe(4);
     expect(latest().findSong('missing')).toBeUndefined();
   });
+
+  it('deletes a song from state and from localStorage', () => {
+    saveSongs([song('A'), song('B')]);
+    mount();
+    act(() => latest().onSongDelete('A'));
+    expect(latest().songs.map((s) => s.title)).toEqual(['B']);
+    expect(loadSongs().map((s) => s.title)).toEqual(['B']);
+    expect(latest().findSong('A')).toBeUndefined();
+  });
+
+  it('ignores deleting a song that does not exist', () => {
+    saveSongs([song('A')]);
+    mount();
+    const before = latest().songs;
+    act(() => latest().onSongDelete('nope'));
+    expect(latest().songs).toBe(before);
+  });
 });

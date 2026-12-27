@@ -12,6 +12,16 @@ export function isTextEntry(target: EventTarget | null): boolean {
   return false;
 }
 
+/** True while a modal dialog (drawer, confirmation) is open; page shortcuts stand down. */
+export function isModalOpen(): boolean {
+  return document.querySelector('dialog[open]') !== null;
+}
+
+/** Page shortcuts shouldn't fire while typing in a field or while a modal is open. */
+export function shouldIgnoreShortcut(target: EventTarget | null): boolean {
+  return isTextEntry(target) || isModalOpen();
+}
+
 /** Keys that can't be bound to a cue: Space is play/pause, modifiers can't stand alone. */
 export const RESERVED_CODES = new Set([
   'Space',

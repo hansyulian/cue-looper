@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { isTextEntry } from '../utils/keyboard';
+import { shouldIgnoreShortcut } from '../utils/keyboard';
 
 /** Calls `onToggle` when Space is pressed anywhere on the page, except while typing. */
 export function useSpaceToggle(onToggle: () => void, enabled = true) {
@@ -15,7 +15,7 @@ export function useSpaceToggle(onToggle: () => void, enabled = true) {
       !e.ctrlKey &&
       !e.metaKey &&
       !e.altKey &&
-      !isTextEntry(e.target);
+      !shouldIgnoreShortcut(e.target);
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (!shouldHandle(e)) return;

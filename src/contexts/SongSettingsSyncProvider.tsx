@@ -28,6 +28,14 @@ export function SongSettingsSyncProvider(props: SongSettingsSyncProviderProps) {
     setSongs(next);
   }, []);
 
+  const onSongDelete = useCallback((title: string) => {
+    const next = songsRef.current.filter((s) => s.title !== title);
+    if (next.length === songsRef.current.length) return;
+    songsRef.current = next;
+    saveSongs(next);
+    setSongs(next);
+  }, []);
+
   const findSong = useCallback(
     (title: string) => songsRef.current.find((s) => s.title === title),
     [],
@@ -36,10 +44,11 @@ export function SongSettingsSyncProvider(props: SongSettingsSyncProviderProps) {
   const value = useMemo<SongSettingsSyncContextValue>(
     () => ({
       onSongChange,
+      onSongDelete,
       findSong,
       songs,
     }),
-    [songs, onSongChange, findSong],
+    [songs, onSongChange, onSongDelete, findSong],
   );
 
   return <SongSettingsSyncContext value={value}>{children}</SongSettingsSyncContext>;

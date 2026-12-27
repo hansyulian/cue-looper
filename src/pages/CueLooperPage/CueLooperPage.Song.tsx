@@ -21,6 +21,7 @@ import { NumberInput } from '../../components/NumberInput';
 import { Waveform } from '../../components/Waveform';
 import { loadConfig, updateConfig } from '../../modules/configStorage';
 import { formatTime } from '../../utils/time';
+import type { SongED } from '../../modules/EfficientDataEncoder';
 import type { CueMarker, SongTempo } from '../../types';
 
 const TAP_RESET_MS = 2000;
@@ -38,7 +39,18 @@ function wrapOffset(offsetSec: number, bpm: number): number {
   return Math.round((((offsetSec % bar) + bar) % bar) * 1000) / 1000;
 }
 
+/** Where the settings (markers, tempo) of a newly loaded file come from. */
+export type SongLoadSource =
+  /** Look the file name up in the saved songs. This is the default. */
+  | { kind: 'saved' }
+  /** Start from a copy of another saved song's settings. */
+  | { kind: 'copy'; from: SongED }
+  /** Start with nothing, ignoring any saved settings. */
+  | { kind: 'fresh' };
+
 export type CueLooperPageSongHandle = {
+  /** Loads an audio file as the current song. Resolves true once it decoded. */
+  loadFile: (file: File, source?: SongLoadSource) => Promise<boolean>;
   /** Jumps to the marker and plays; loops when the marker has an end time. */
   playMarker: (marker: CueMarker) => void;
   /** Stops looping but keeps playing or paused as is. */
@@ -52,7 +64,7 @@ type CueLooperPageSongProps = {
   activeMarker?: CueMarker;
   tempo?: SongTempo;
   /** Returns true when saved tempo was restored, so detection can be skipped. */
-  onSongLoaded: (title: string) => boolean;
+  onSongLoaded: (title: string, source?: SongLoadSource) => boolean;
   onChangeTempo: (tempo: SongTempo) => void;
   onAddMarker: (positionSec: number) => void;
 };
@@ -118,12 +130,13 @@ export function CueLooperPageSong(props: CueLooperPageSongProps) {
     }
   };
 
-  const onLoadSong = async (file: File) => {
-    if (!(await player.load(file))) return;
+  const loadFile = async (file: File, source?: SongLoadSource): Promise<boolean> => {
+    if (!(await player.load(file))) return false;
     setTempoNotice(undefined);
     tapsRef.current = [];
-    const restored = onSongLoaded(file.name);
+    const restored = onSongLoaded(file.name, source);
     if (!restored) void detectTempo();
+    return true;
   };
 
   const changeBpm = (bpm: number) => {
@@ -154,14 +167,13 @@ export function CueLooperPageSong(props: CueLooperPageSongProps) {
     if (tempo) changeOffset(tempo.offsetSec + beats * (60 / tempo.bpm));
   };
 
-  useImperativeHandle(
-    ref,
-    () => ({
-      playMarker: (marker) => void jumpTo(marker.startSec, marker.endSec),
-      clearLoop,
-    }),
-    [jumpTo, clearLoop],
-  );
+  // No dependency list on purpose: `loadFile` closes over this render's props, and the page
+  // must always call the latest one.
+  useImperativeHandle(ref, () => ({
+    loadFile,
+    playMarker: (marker) => void jumpTo(marker.startSec, marker.endSec),
+    clearLoop,
+  }));
   const markerTimes = useMemo(() => markers.map((m) => m.startSec), [markers]);
 
   return (
@@ -187,7 +199,7 @@ export function CueLooperPageSong(props: CueLooperPageSongProps) {
             disabled={isLoading}
             onChange={(e) => {
               const file = e.target.files?.[0];
-              if (file) onLoadSong(file);
+              if (file) void loadFile(file);
               e.target.value = '';
             }}
           />

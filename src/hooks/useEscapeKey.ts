@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { isTextEntry } from '../utils/keyboard';
+import { shouldIgnoreShortcut } from '../utils/keyboard';
 
 /** Calls `onEscape` when Escape is pressed outside text fields. */
 export function useEscapeKey(onEscape: () => void, enabled = true) {
@@ -11,7 +11,7 @@ export function useEscapeKey(onEscape: () => void, enabled = true) {
   useEffect(() => {
     if (!enabled) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code !== 'Escape' || e.repeat || isTextEntry(e.target)) return;
+      if (e.code !== 'Escape' || e.repeat || shouldIgnoreShortcut(e.target)) return;
       handlerRef.current();
     };
     window.addEventListener('keydown', onKeyDown);

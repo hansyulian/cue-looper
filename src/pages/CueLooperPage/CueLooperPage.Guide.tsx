@@ -32,6 +32,11 @@ const SHORTCUTS: Shortcut[] = [
       'The tempo is detected from the audio when a song loads, and saved with it. Fix a wrong BPM with ÷2, ×2, Tap or by typing it. If the accented click (the first beat of each bar) is on the wrong beat, move it with −1 beat and +1 beat, or type the offset in milliseconds.',
   },
   {
+    keys: 'Saved songs',
+    description:
+      'Every song you add markers to is saved in this browser. Open the list from the header to filter it, load a song (you pick its audio file again) or delete it.',
+  },
+  {
     keys: <Kbd>Backspace</Kbd>,
     description:
       'While a cue is waiting for a key or MIDI input, clear its bindings. Esc cancels.',
